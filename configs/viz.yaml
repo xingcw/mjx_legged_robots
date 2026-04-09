@@ -1,0 +1,44 @@
+# Visualization Configuration
+# =============================
+
+# Video rendering
+video:
+  enabled: true
+  height: 480
+  width: 640
+  fps: 50                       # Match control frequency
+  camera: "tracking"            # tracking | fixed | side
+  format: "mp4"
+  codec: "h264"
+  output_dir: "videos"
+
+# Rendering during training (for WandB)
+training_video:
+  enabled: true
+  interval: 5_000_000           # Record every N training steps
+  num_frames: 200               # ~4 seconds at 50Hz
+  num_episodes: 3               # Record multiple episodes per checkpoint
+
+# Evaluation video
+eval_video:
+  enabled: true
+  num_episodes: 5               # Videos per eval command profile
+  slow_motion: 1.0              # 1.0 = real-time, 0.5 = half speed
+
+# Camera configurations
+cameras:
+  tracking:
+    distance: 2.0
+    azimuth: 135
+    elevation: -20
+    lookat_height: 0.3
+
+  side:
+    distance: 3.0
+    azimuth: 90
+    elevation: -10
+    lookat_height: 0.3
+
+  fixed:
+    position: [2.0, 2.0, 1.5]
+    lookat: [0.0, 0.0, 0.3]

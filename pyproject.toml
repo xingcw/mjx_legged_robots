@@ -1,0 +1,39 @@
+[project]
+name = "go2-locomotion"
+version = "0.1.0"
+description = "Sim-to-real locomotion policy training for Unitree Go2 using MuJoCo Playground + MJX"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "jax[tpu]>=0.4.30",
+    "mujoco>=3.2.0",
+    "mujoco-mjx>=3.2.0",
+    "brax>=0.11.0",
+    "flax>=0.8.0",
+    "optax>=0.2.0",
+    "ml-collections>=0.1.1",
+    "pyyaml>=6.0",
+    "wandb>=0.17.0",
+    "mediapy>=1.2.0",
+    "imageio>=2.34.0",
+    "imageio-ffmpeg>=0.4.9",
+    "numpy>=1.26.0",
+    "absl-py>=2.0.0",
+    "tqdm>=4.66.0",
+]
+
+[project.optional-dependencies]
+gpu = ["jax[cuda12]>=0.4.30"]
+dev = ["pytest>=8.0", "ruff>=0.4.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8.0",
+    "ruff>=0.4.0",
+]

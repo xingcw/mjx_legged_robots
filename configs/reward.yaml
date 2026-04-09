@@ -1,0 +1,84 @@
+# Reward Function Configuration
+# ===============================
+# Total reward = sum(weight * term) per step
+# Positive weights encourage, negative weights penalize
+
+rewards:
+  # === Tracking (primary objectives) ===
+  tracking_lin_vel:
+    weight: 1.5
+    description: "Track commanded linear velocity"
+    tracking_sigma: 0.25         # exp(-error^2 / sigma)
+
+  tracking_ang_vel:
+    weight: 0.8
+    description: "Track commanded yaw rate"
+    tracking_sigma: 0.25
+
+  # === Regularization (smooth, efficient motion) ===
+  lin_vel_z:
+    weight: -2.0
+    description: "Penalize vertical body velocity (bouncing)"
+
+  ang_vel_xy:
+    weight: -0.05
+    description: "Penalize roll/pitch angular velocity"
+
+  orientation:
+    weight: -1.0
+    description: "Penalize body tilt from upright"
+
+  base_height:
+    weight: -1.0
+    description: "Penalize deviation from target standing height"
+    target_height: 0.34          # meters (Go2 nominal)
+
+  # === Energy efficiency ===
+  torques:
+    weight: -0.0001
+    description: "Penalize joint torques (energy efficiency)"
+
+  action_rate:
+    weight: -0.01
+    description: "Penalize change in actions (smoothness)"
+
+  action_rate_2nd:
+    weight: -0.001
+    description: "Penalize second derivative of actions (jerk)"
+
+  # === Contact and gait ===
+  feet_air_time:
+    weight: 0.5
+    description: "Reward feet being in the air (encourages stepping)"
+    target_air_time: 0.25        # seconds
+
+  foot_slip:
+    weight: -0.1
+    description: "Penalize foot sliding on ground"
+
+  feet_clearance:
+    weight: -0.1
+    description: "Penalize feet too close to ground during swing"
+    target_clearance: 0.03       # meters
+
+  # === Safety limits ===
+  dof_pos_limits:
+    weight: -10.0
+    description: "Penalize joints near limits"
+    soft_margin: 0.1             # radians from limit
+
+  dof_vel_limits:
+    weight: -0.5
+    description: "Penalize excessive joint velocities"
+
+  collision:
+    weight: -1.0
+    description: "Penalize body collisions (thighs, base)"
+
+  termination:
+    weight: -200.0
+    description: "Large penalty on episode termination (fall)"
+
+# Reward normalization
+normalize:
+  clip_range: [-10.0, 10.0]     # Clip total reward per step

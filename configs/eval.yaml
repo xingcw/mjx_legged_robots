@@ -1,0 +1,58 @@
+# Evaluation Configuration
+# =========================
+
+# Evaluation during training
+eval_during_training:
+  enabled: true
+  interval: 10_000_000          # Every N training steps
+  num_episodes: 50
+  deterministic: true            # Use mean of policy (no sampling)
+
+# Standalone evaluation
+eval:
+  checkpoint_path: null          # Set via CLI or override
+  num_episodes: 100
+  deterministic: true
+  save_metrics: true
+  output_dir: "eval_results"
+
+# Command profiles to evaluate
+eval_commands:
+  - name: "forward_slow"
+    lin_vel_x: 0.5
+    lin_vel_y: 0.0
+    yaw_rate: 0.0
+
+  - name: "forward_fast"
+    lin_vel_x: 1.2
+    lin_vel_y: 0.0
+    yaw_rate: 0.0
+
+  - name: "backward"
+    lin_vel_x: -0.5
+    lin_vel_y: 0.0
+    yaw_rate: 0.0
+
+  - name: "lateral"
+    lin_vel_x: 0.0
+    lin_vel_y: 0.4
+    yaw_rate: 0.0
+
+  - name: "turn_in_place"
+    lin_vel_x: 0.0
+    lin_vel_y: 0.0
+    yaw_rate: 1.0
+
+  - name: "combined"
+    lin_vel_x: 0.8
+    lin_vel_y: 0.3
+    yaw_rate: 0.5
+
+# Metrics to compute
+metrics:
+  - tracking_error_lin_vel       # m/s RMSE
+  - tracking_error_ang_vel       # rad/s RMSE
+  - episode_length               # mean steps before termination
+  - energy_consumption           # mean torque * velocity
+  - smoothness                   # action rate magnitude
+  - survival_rate                # % episodes reaching max length
