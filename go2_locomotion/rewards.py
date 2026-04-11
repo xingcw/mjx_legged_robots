@@ -77,14 +77,20 @@ def feet_air_time(
     contact: jax.Array,
     target_air_time: float = 0.25,
     dt: float = 0.02,
+    command_norm: float = 0.0,
+    deadband: float = 0.1,
 ) -> jax.Array:
     """Reward feet being in the air for a target duration.
 
     Encourages a trotting/walking gait rather than shuffling.
+    Only active when command velocity exceeds a deadband so the robot
+    learns to stand still at zero command instead of oscillating.
     """
     # Reward given at the moment of first contact after airborne
     first_contact = contact * (air_time > 0)
     reward = jnp.sum((air_time - target_air_time) * first_contact)
+    # Gate on command magnitude: zero reward when command is near-zero
+    reward = reward * (command_norm > deadband)
     return reward
 
 

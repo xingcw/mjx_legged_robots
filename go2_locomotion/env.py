@@ -264,12 +264,13 @@ class Go2JoystickEnv:
 
         # Projected gravity (rotate world gravity into body frame)
         base_quat = data.qpos[3:7]
-        projected_gravity = _rotate_vec_by_quat(
+        projected_gravity = _rotate_vec_by_quat_inv(
             jnp.array([0.0, 0.0, -1.0]), base_quat
         )
 
-        # Body-frame linear velocity (commands are in body frame)
+        # Body-frame velocities (commands are in body frame)
         base_lin_vel = _rotate_vec_by_quat_inv(base_lin_vel_world, base_quat)
+        base_ang_vel_body = _rotate_vec_by_quat_inv(base_ang_vel, base_quat)
 
         # --- Foot contact state ---
         # Foot z-positions from site_xpos (sites: FL_foot, FR_foot, RL_foot, RR_foot)
@@ -301,11 +302,11 @@ class Go2JoystickEnv:
                 sigma=self.reward_cfg["rewards"]["tracking_lin_vel"].get("tracking_sigma", 0.25),
             ),
             "tracking_ang_vel": rewards.tracking_ang_vel(
-                command[2], base_ang_vel[2],
+                command[2], base_ang_vel_body[2],
                 sigma=self.reward_cfg["rewards"]["tracking_ang_vel"].get("tracking_sigma", 0.25),
             ),
             "lin_vel_z": rewards.lin_vel_z(base_lin_vel[2]),
-            "ang_vel_xy": rewards.ang_vel_xy(base_ang_vel),
+            "ang_vel_xy": rewards.ang_vel_xy(base_ang_vel_body),
             "orientation": rewards.orientation(projected_gravity),
             "base_height": rewards.base_height(
                 body_height,
@@ -326,6 +327,8 @@ class Go2JoystickEnv:
                 prev_air_time,
                 foot_contact.astype(jnp.float32),
                 target_air_time=self.reward_cfg["rewards"]["feet_air_time"].get("target_air_time", 0.25),
+                command_norm=jnp.linalg.norm(command),
+                deadband=self.reward_cfg["rewards"]["feet_air_time"].get("deadband", 0.1),
             ),
             "foot_slip": rewards.foot_slip(
                 foot_vel,
@@ -408,7 +411,7 @@ class Go2JoystickEnv:
         body_ang_vel = _rotate_vec_by_quat_inv(base_ang_vel, base_quat)
 
         # Projected gravity in body frame
-        projected_gravity = _rotate_vec_by_quat(
+        projected_gravity = _rotate_vec_by_quat_inv(
             jnp.array([0.0, 0.0, -1.0]), base_quat
         )
 

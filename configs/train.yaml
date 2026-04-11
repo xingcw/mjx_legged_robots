@@ -5,14 +5,14 @@
 num_timesteps: 200_000_000      # Total environment steps
 num_envs: 4096                  # Parallel environments (increase for TPU)
 episode_length: 1000            # Steps per episode (20s at 50Hz)
-num_evals: 100                  # Number of eval/progress checkpoints during training
+num_evals: 20                   # Number of eval/progress checkpoints during training
 seed: 42
 
 # PPO hyperparameters
 ppo:
   learning_rate: 3.0e-4
   entropy_cost: 0.01
-  discounting: 0.97             # Gamma
+  discounting: 0.99             # Gamma
   gae_lambda: 0.95
   unroll_length: 20             # Steps before update
   batch_size: 2048

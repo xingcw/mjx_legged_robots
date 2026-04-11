@@ -251,9 +251,9 @@ def _render_brax_html(
 
         sys = brax_load_model(mj_model)
 
-        # Subsample for reasonable HTML size (target ~200 frames max)
+        # Subsample for reasonable HTML size (target ~500 frames for slower playback)
         total = len(xpos)
-        step = max(1, total // 200)
+        step = max(1, total // 500)
 
         # brax.io.html.render expects states with s.x.pos and s.x.rot
         class _VizState:

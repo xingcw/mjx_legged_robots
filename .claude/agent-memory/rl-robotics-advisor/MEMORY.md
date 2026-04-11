@@ -1,0 +1,2 @@
+- [User Profile](user_profile.md) — Mr. Xing trains Go2 locomotion with PPO/MJX/Brax on TPU
+- [Gravity Bug](project_gravity_bug.md) — Critical projected gravity rotation bug in env.py and related reward tuning issues

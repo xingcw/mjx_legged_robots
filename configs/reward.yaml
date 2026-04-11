@@ -6,18 +6,18 @@
 rewards:
   # === Tracking (primary objectives) ===
   tracking_lin_vel:
-    weight: 1.5
+    weight: 2.0
     description: "Track commanded linear velocity"
-    tracking_sigma: 0.25         # exp(-error^2 / sigma)
+    tracking_sigma: 0.5          # exp(-error^2 / sigma), wider basin for gradient signal
 
   tracking_ang_vel:
-    weight: 0.8
+    weight: 1.0
     description: "Track commanded yaw rate"
-    tracking_sigma: 0.25
+    tracking_sigma: 0.5
 
   # === Regularization (smooth, efficient motion) ===
   lin_vel_z:
-    weight: -2.0
+    weight: -1.5
     description: "Penalize vertical body velocity (bouncing)"
 
   ang_vel_xy:
@@ -25,11 +25,11 @@ rewards:
     description: "Penalize roll/pitch angular velocity"
 
   orientation:
-    weight: -1.0
+    weight: -5.0
     description: "Penalize body tilt from upright"
 
   base_height:
-    weight: -1.0
+    weight: -0.5
     description: "Penalize deviation from target standing height"
     target_height: 0.34          # meters (Go2 nominal)
 
@@ -39,18 +39,19 @@ rewards:
     description: "Penalize joint torques (energy efficiency)"
 
   action_rate:
-    weight: -0.01
+    weight: -0.05
     description: "Penalize change in actions (smoothness)"
 
   action_rate_2nd:
-    weight: -0.001
+    weight: -0.01
     description: "Penalize second derivative of actions (jerk)"
 
   # === Contact and gait ===
   feet_air_time:
-    weight: 0.5
+    weight: 1.0
     description: "Reward feet being in the air (encourages stepping)"
-    target_air_time: 0.25        # seconds
+    target_air_time: 0.15        # seconds (shorter for faster gait initiation)
+    deadband: 0.1                # command norm below this disables stepping reward
 
   foot_slip:
     weight: -0.1
@@ -63,7 +64,7 @@ rewards:
 
   # === Safety limits ===
   dof_pos_limits:
-    weight: -10.0
+    weight: -5.0
     description: "Penalize joints near limits"
     soft_margin: 0.1             # radians from limit
 
