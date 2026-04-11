@@ -61,5 +61,5 @@ def flatten_config(d: dict, prefix: str = "") -> dict[str, Any]:
         if isinstance(v, dict):
             items.update(flatten_config(v, key))
         else:
-            items[k] = v
+            items[key] = v
     return items

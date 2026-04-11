@@ -15,6 +15,7 @@ def tracking_lin_vel(
 ) -> jax.Array:
     """Exponential reward for tracking commanded linear velocity (xy)."""
     error = jnp.sum(jnp.square(command_vel[:2] - base_lin_vel[:2]))
+    sigma = jnp.maximum(sigma, 1e-6)
     return jnp.exp(-error / sigma)
 
 
@@ -25,6 +26,7 @@ def tracking_ang_vel(
 ) -> jax.Array:
     """Exponential reward for tracking commanded yaw rate."""
     error = jnp.square(command_yaw - base_ang_vel_z)
+    sigma = jnp.maximum(sigma, 1e-6)
     return jnp.exp(-error / sigma)
 
 
@@ -127,7 +129,7 @@ def dof_vel_limits(
 
 def collision(contact_forces: jax.Array) -> jax.Array:
     """Penalize body collisions (thighs, base hitting ground)."""
-    return jnp.sum(jnp.maximum(jnp.norm(contact_forces, axis=-1) - 0.1, 0.0))
+    return jnp.sum(jnp.maximum(jnp.linalg.norm(contact_forces, axis=-1) - 0.1, 0.0))
 
 
 def termination_penalty(done: jax.Array) -> jax.Array:
@@ -150,10 +152,12 @@ def compute_total_reward(
     for name, value in reward_terms.items():
         weight = reward_config["rewards"].get(name, {}).get("weight", 0.0)
         weighted = weight * value
+        # Replace NaN terms with zero to prevent gradient poisoning
+        weighted = jnp.where(jnp.isnan(weighted), jnp.float32(0.0), weighted)
         weighted_terms[name] = weighted
         total += weighted
 
-    # Clip total reward
+    # Clip total reward (also handles any remaining NaN via the clip bounds)
     clip_range = reward_config.get("normalize", {}).get("clip_range", [-10.0, 10.0])
     total = jnp.clip(total, clip_range[0], clip_range[1])
     return total, weighted_terms

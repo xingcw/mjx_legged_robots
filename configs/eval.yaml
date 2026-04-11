@@ -4,7 +4,7 @@
 # Evaluation during training
 eval_during_training:
   enabled: true
-  interval: 10_000_000          # Every N training steps
+  interval: 2_000_000           # Every N training steps (100 evals over 200M steps)
   num_episodes: 50
   deterministic: true            # Use mean of policy (no sampling)
 

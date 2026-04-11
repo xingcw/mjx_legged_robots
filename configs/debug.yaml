@@ -1,0 +1,22 @@
+# Debug Configuration Overrides
+# ==============================
+# Small-scale settings for fast iteration and debugging.
+# Applied on top of standard configs when --debug is passed.
+
+train:
+  num_timesteps: 100_000
+  num_envs: 64
+  episode_length: 200
+  num_evals: 10
+  ppo:
+    batch_size: 64
+    num_minibatches: 4
+  logging:
+    use_wandb: false
+    video_interval: 10_000
+
+eval:
+  eval_during_training:
+    enabled: true
+    interval: 0                   # Evaluate on every policy_params_fn call
+    num_episodes: 2

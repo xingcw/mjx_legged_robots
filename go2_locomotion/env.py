@@ -86,6 +86,11 @@ class Go2JoystickEnv:
         self._mjx_model = None
         self._randomize_fn = None
 
+        # Model indices (populated by load_model)
+        self._foot_site_ids = None     # [FL, FR, RL, RR] site indices
+        self._foot_body_ids = None     # calf body indices for subtree_linvel
+        self._collision_body_ids = None  # base + hip + thigh body indices
+
     @property
     def observation_size(self) -> int:
         return 45
@@ -102,18 +107,26 @@ class Go2JoystickEnv:
                        mujoco_menagerie (must be installed).
         """
         if mjcf_path is None:
-            # Try loading from mujoco_menagerie
-            try:
-                import mujoco_menagerie
-                from pathlib import Path
+            from pathlib import Path
 
-                menagerie_path = Path(mujoco_menagerie.__file__).parent
-                mjcf_path = str(menagerie_path / "unitree_go2" / "scene.xml")
-            except ImportError:
-                raise RuntimeError(
-                    "Go2 MJCF not found. Either provide mjcf_path or install mujoco_menagerie: "
-                    "pip install mujoco-menagerie"
-                )
+            # First check third_party/ directory (cloned mujoco_menagerie repo)
+            repo_root = Path(__file__).resolve().parent.parent
+            # Use scene_mjx.xml which has MJX-compatible collision geometry
+            local_path = repo_root / "third_party" / "mujoco_menagerie" / "unitree_go2" / "scene_mjx.xml"
+            if local_path.exists():
+                mjcf_path = str(local_path)
+            else:
+                # Fallback: try loading from pip-installed mujoco_menagerie
+                try:
+                    import mujoco_menagerie
+
+                    menagerie_path = Path(mujoco_menagerie.__file__).parent
+                    mjcf_path = str(menagerie_path / "unitree_go2" / "scene.xml")
+                except ImportError:
+                    raise RuntimeError(
+                        "Go2 MJCF not found. Either provide mjcf_path, clone mujoco_menagerie "
+                        "into third_party/, or install mujoco_menagerie."
+                    )
 
         self._mj_model = mujoco.MjModel.from_xml_path(mjcf_path)
         # Set simulation timestep
@@ -122,6 +135,28 @@ class Go2JoystickEnv:
         self._mjx_model = mjx.put_model(self._mj_model)
         # Create domain randomizer
         self._randomize_fn = domain_rand.create_randomizer(self._mj_model, self.dr_cfg)
+
+        # Look up model indices for foot/contact reward terms
+        _id = lambda typ, name: mujoco.mj_name2id(self._mj_model, typ, name)
+        self._foot_site_ids = jnp.array([
+            _id(mujoco.mjtObj.mjOBJ_SITE, "FL_foot"),
+            _id(mujoco.mjtObj.mjOBJ_SITE, "FR_foot"),
+            _id(mujoco.mjtObj.mjOBJ_SITE, "RL_foot"),
+            _id(mujoco.mjtObj.mjOBJ_SITE, "RR_foot"),
+        ])
+        self._foot_body_ids = jnp.array([
+            _id(mujoco.mjtObj.mjOBJ_BODY, "FL_calf"),
+            _id(mujoco.mjtObj.mjOBJ_BODY, "FR_calf"),
+            _id(mujoco.mjtObj.mjOBJ_BODY, "RL_calf"),
+            _id(mujoco.mjtObj.mjOBJ_BODY, "RR_calf"),
+        ])
+        self._collision_body_ids = jnp.array([
+            _id(mujoco.mjtObj.mjOBJ_BODY, name) for name in [
+                "base",
+                "FL_hip", "FR_hip", "RL_hip", "RR_hip",
+                "FL_thigh", "FR_thigh", "RL_thigh", "RR_thigh",
+            ]
+        ])
 
     def reset(self, rng: jax.Array) -> tuple[mjx.Data, jax.Array, dict]:
         """Reset environment and return initial (data, obs, info).
@@ -232,6 +267,28 @@ class Go2JoystickEnv:
             jnp.array([0.0, 0.0, -1.0]), base_quat
         )
 
+        # --- Foot contact state ---
+        # Foot z-positions from site_xpos (sites: FL_foot, FR_foot, RL_foot, RR_foot)
+        foot_pos = data.site_xpos[self._foot_site_ids]  # (4, 3)
+        foot_heights = foot_pos[:, 2]                    # (4,)
+        contact_threshold = 0.02  # meters — foot is in contact if below this
+        foot_contact = foot_heights < contact_threshold  # (4,) bool
+
+        # Foot velocities from subtree_linvel of calf bodies
+        foot_vel = data.subtree_linvel[self._foot_body_ids]  # (4, 3)
+
+        # Update feet air time tracking
+        prev_air_time = info["feet_air_time"]
+        # Increment air time for airborne feet, reset on contact
+        feet_air_time = (prev_air_time + self.dt) * ~foot_contact  # (4,)
+
+        # Swing mask: foot is in swing phase (not in contact)
+        swing_mask = ~foot_contact  # (4,)
+
+        # External contact forces on collision bodies (base, hips, thighs)
+        # cfrc_ext is (nbody, 6): [torque(3), force(3)]
+        collision_forces = data.cfrc_ext[self._collision_body_ids, 3:]  # (9, 3)
+
         # Compute reward terms
         command = info["command"]
         reward_terms = {
@@ -261,16 +318,44 @@ class Go2JoystickEnv:
                 upper_limits=jnp.array([0.863, 3.48, -0.888] * 4),
                 soft_margin=self.reward_cfg["rewards"]["dof_pos_limits"].get("soft_margin", 0.1),
             ),
+            "feet_air_time": rewards.feet_air_time(
+                prev_air_time,
+                foot_contact.astype(jnp.float32),
+                target_air_time=self.reward_cfg["rewards"]["feet_air_time"].get("target_air_time", 0.25),
+            ),
+            "foot_slip": rewards.foot_slip(
+                foot_vel,
+                foot_contact.astype(jnp.float32),
+            ),
+            "feet_clearance": rewards.feet_clearance(
+                foot_heights,
+                swing_mask.astype(jnp.float32),
+                target_clearance=self.reward_cfg["rewards"]["feet_clearance"].get("target_clearance", 0.03),
+            ),
+            "dof_vel_limits": rewards.dof_vel_limits(joint_vel),
+            "collision": rewards.collision(collision_forces),
         }
 
         total_reward, weighted_terms = rewards.compute_total_reward(reward_terms, self.reward_cfg)
 
+        # Detect NaN in simulation state (physics blowup) and force-terminate
+        state_has_nan = jnp.logical_or(
+            jnp.any(jnp.isnan(data.qpos)),
+            jnp.any(jnp.isnan(data.qvel)),
+        )
+
         # Check termination
         tilt = jnp.sqrt(projected_gravity[0] ** 2 + projected_gravity[1] ** 2)
         done = jnp.logical_or(
-            tilt > jnp.sin(self.max_body_tilt),
-            jnp.logical_or(body_height < self.min_body_height, body_height > self.max_body_height),
+            state_has_nan,
+            jnp.logical_or(
+                tilt > jnp.sin(self.max_body_tilt),
+                jnp.logical_or(body_height < self.min_body_height, body_height > self.max_body_height),
+            ),
         )
+
+        # Replace NaN reward with zero (NaN poisons gradient computation)
+        total_reward = jnp.where(jnp.isnan(total_reward), jnp.float32(0.0), total_reward)
 
         # Add termination penalty
         total_reward += (
@@ -291,6 +376,7 @@ class Go2JoystickEnv:
             "step_count": step_count,
             "last_action": action,
             "last_last_action": info["last_action"],
+            "feet_air_time": feet_air_time,
             "rng": rng,
             "reward_terms": weighted_terms,
         }
@@ -299,6 +385,9 @@ class Go2JoystickEnv:
         obs = self._get_obs(data, info)
         rng_obs_noise = jax.random.fold_in(rng, 1)
         obs = domain_rand.apply_obs_noise(obs, rng_obs_noise, self.dr_cfg)
+
+        # Replace NaN in observations with zero so the policy network stays stable
+        obs = jnp.where(jnp.isnan(obs), jnp.float32(0.0), obs)
 
         return data, obs, total_reward, done, info
 

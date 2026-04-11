@@ -8,6 +8,7 @@ from typing import Sequence
 import flax.linen as nn
 import jax
 import jax.numpy as jnp
+from brax.training.agents.ppo import networks as brax_ppo_networks
 from brax.training import networks as brax_networks
 from brax.training import types
 
@@ -58,7 +59,7 @@ def make_ppo_networks(
         preprocess_observations_fn: types.PreprocessObservationFn = types.identity_observation_preprocessor,
     ) -> brax_networks.FeedForwardNetwork:
         """Factory function compatible with Brax PPO trainer."""
-        return brax_networks.make_ppo_networks(
+        return brax_ppo_networks.make_ppo_networks(
             observation_size=observation_size,
             action_size=action_size,
             preprocess_observations_fn=preprocess_observations_fn,

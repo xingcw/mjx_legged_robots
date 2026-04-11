@@ -5,6 +5,7 @@
 num_timesteps: 200_000_000      # Total environment steps
 num_envs: 4096                  # Parallel environments (increase for TPU)
 episode_length: 1000            # Steps per episode (20s at 50Hz)
+num_evals: 100                  # Number of eval/progress checkpoints during training
 seed: 42
 
 # PPO hyperparameters
