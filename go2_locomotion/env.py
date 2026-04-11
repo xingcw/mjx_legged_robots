@@ -21,13 +21,14 @@ class Go2JoystickEnv:
     This environment can be used standalone or registered with MuJoCo Playground.
     For Playground integration, see `register_with_playground()`.
 
-    Observation (45D):
-        [0:3]   base angular velocity (body frame)
-        [3:6]   projected gravity vector (body frame)
-        [6:18]  joint positions (relative to default)
-        [18:30] joint velocities
-        [30:42] last action
-        [42:45] velocity command (vx, vy, yaw_rate)
+    Observation (48D):
+        [0:3]   body-frame linear velocity
+        [3:6]   base angular velocity (body frame)
+        [6:9]   projected gravity vector (body frame)
+        [9:21]  joint positions (relative to default)
+        [21:33] joint velocities
+        [33:45] last action
+        [45:48] velocity command (vx, vy, yaw_rate)
 
     Action (12D): target joint position offsets from default standing pose.
     """
@@ -93,7 +94,7 @@ class Go2JoystickEnv:
 
     @property
     def observation_size(self) -> int:
-        return 45
+        return 48
 
     @property
     def action_size(self) -> int:
@@ -255,7 +256,7 @@ class Go2JoystickEnv:
         push_force = domain_rand.sample_push_force(rng_push, info["step_count"], self.dr_cfg)
 
         # Extract state for reward computation
-        base_lin_vel = data.qvel[:3]
+        base_lin_vel_world = data.qvel[:3]
         base_ang_vel = data.qvel[3:6]
         joint_pos = data.qpos[7:]
         joint_vel = data.qvel[6:]
@@ -266,6 +267,9 @@ class Go2JoystickEnv:
         projected_gravity = _rotate_vec_by_quat(
             jnp.array([0.0, 0.0, -1.0]), base_quat
         )
+
+        # Body-frame linear velocity (commands are in body frame)
+        base_lin_vel = _rotate_vec_by_quat_inv(base_lin_vel_world, base_quat)
 
         # --- Foot contact state ---
         # Foot z-positions from site_xpos (sites: FL_foot, FR_foot, RL_foot, RR_foot)
@@ -394,11 +398,13 @@ class Go2JoystickEnv:
     def _get_obs(self, data: mjx.Data, info: dict) -> jax.Array:
         """Build the observation vector from simulation state."""
         base_quat = data.qpos[3:7]
+        base_lin_vel_world = data.qvel[:3]
         base_ang_vel = data.qvel[3:6]
         joint_pos = data.qpos[7:]
         joint_vel = data.qvel[6:]
 
-        # Rotate angular velocity to body frame
+        # Rotate velocities to body frame
+        body_lin_vel = _rotate_vec_by_quat_inv(base_lin_vel_world, base_quat)
         body_ang_vel = _rotate_vec_by_quat_inv(base_ang_vel, base_quat)
 
         # Projected gravity in body frame
@@ -407,6 +413,7 @@ class Go2JoystickEnv:
         )
 
         obs = jnp.concatenate([
+            body_lin_vel,                              # 3
             body_ang_vel,                              # 3
             projected_gravity,                         # 3
             joint_pos - self.default_joint_pos,        # 12

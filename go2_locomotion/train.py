@@ -90,8 +90,13 @@ def _run_eval_rollouts(
 
             alive = ~terminated
             masked_reward = reward * alive
-            base_vel = next_data.qvel[:3]
-            track_lin = jnp.linalg.norm(command[:2] - base_vel[:2]) * alive
+            # Body-frame velocity for tracking metric (matches reward computation)
+            base_quat = next_data.qpos[3:7]
+            w, x, y, z = base_quat[0], -base_quat[1], -base_quat[2], -base_quat[3]
+            xyz = jnp.array([x, y, z])
+            t = 2.0 * jnp.cross(xyz, next_data.qvel[:3])
+            body_vel = next_data.qvel[:3] + w * t + jnp.cross(xyz, t)
+            track_lin = jnp.linalg.norm(command[:2] - body_vel[:2]) * alive
             track_ang = jnp.abs(command[2] - next_data.qvel[5]) * alive
             new_terminated = terminated | done.astype(jnp.bool_)
 
@@ -318,12 +323,13 @@ def make_policy_params_fn(
     viz_cfg: dict,
     env: Go2JoystickEnv,
     use_wandb: bool = False,
+    video_dir: str = "videos",
 ):
     """Create a policy_params callback for evaluation, video rendering, and logging.
 
     Brax calls policy_params_fn(step, make_policy, params) each eval epoch,
     providing the make_policy function and current params that progress_fn lacks.
-    Works with or without wandb — always saves videos locally.
+    Works with or without wandb -- always saves videos locally.
     """
     wandb_mod = None
     if use_wandb:
@@ -335,7 +341,6 @@ def make_policy_params_fn(
     eval_enabled = eval_train_cfg.get("enabled", True)
     video_enabled = viz_cfg.get("training_video", {}).get("enabled", True)
     num_video_episodes = viz_cfg.get("training_video", {}).get("num_episodes", 3)
-    video_dir = viz_cfg.get("video", {}).get("output_dir", "videos")
 
     last_video_step = {"value": 0}
     last_eval_step = {"value": 0}
@@ -586,12 +591,27 @@ def train(configs: dict, overrides: dict | None = None):
     env.load_model()
     print(f"Environment loaded: obs_size={env.observation_size}, act_size={env.action_size}")
 
+    # --- Run name and video directory (shared by wandb and dashboard) ---
+    run_name = f"go2-ppo-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    video_base = viz_cfg.get("video", {}).get("output_dir", "videos")
+    video_dir = os.path.join(video_base, run_name)
+    os.makedirs(video_dir, exist_ok=True)
+
+    import json as _json
+    _run_meta = {
+        "name": run_name,
+        "created": datetime.datetime.now().isoformat(),
+        "config": flatten_config(configs),
+    }
+    with open(os.path.join(video_dir, "run_meta.json"), "w") as f:
+        _json.dump(_run_meta, f, indent=2, default=str)
+    print(f"Run: {run_name}  (videos -> {video_dir})")
+
     # --- Initialize WandB ---
     use_wandb = log_cfg.get("use_wandb", False)
     if use_wandb:
         import wandb
 
-        run_name = f"go2-ppo-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}"
         wandb.init(
             project=log_cfg.get("wandb_project", "go2-locomotion"),
             entity=log_cfg.get("wandb_entity", None),
@@ -610,11 +630,15 @@ def train(configs: dict, overrides: dict | None = None):
 
         timing = {"compile_start": 0.0}
         progress_fn = make_wandb_progress_fn(train_cfg, timing)
-        policy_params_fn = make_policy_params_fn(train_cfg, eval_cfg, viz_cfg, env, use_wandb=True)
+        policy_params_fn = make_policy_params_fn(
+            train_cfg, eval_cfg, viz_cfg, env, use_wandb=True, video_dir=video_dir,
+        )
     else:
         timing = {"compile_start": 0.0}
         progress_fn = make_print_progress_fn(timing)
-        policy_params_fn = make_policy_params_fn(train_cfg, eval_cfg, viz_cfg, env, use_wandb=False)
+        policy_params_fn = make_policy_params_fn(
+            train_cfg, eval_cfg, viz_cfg, env, use_wandb=False, video_dir=video_dir,
+        )
 
     # --- Create network factory ---
     network_factory = make_ppo_networks(

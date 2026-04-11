@@ -110,8 +110,9 @@ def apply_obs_noise(
 
     noise = jax.random.normal(rng, obs.shape)
     # Build per-dimension noise scales matching the observation vector:
-    # [ang_vel(3), gravity(3), joint_pos(12), joint_vel(12), last_action(12), command(3)]
+    # [lin_vel(3), ang_vel(3), gravity(3), joint_pos(12), joint_vel(12), last_action(12), command(3)]
     scales = jnp.concatenate([
+        jnp.full(3, obs_noise_cfg.get("linear_vel_std", 0.1)),
         jnp.full(3, obs_noise_cfg.get("angular_vel_std", 0.2)),
         jnp.full(3, obs_noise_cfg.get("gravity_std", 0.05)),
         jnp.full(12, obs_noise_cfg.get("joint_pos_std", 0.01)),
