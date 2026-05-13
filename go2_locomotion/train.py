@@ -9,10 +9,11 @@ import argparse
 import datetime
 import os
 import time
+from tqdm import tqdm
 from pathlib import Path
 
 import jax
-from tqdm import tqdm
+jax.distributed.initialize()
 
 # Persist XLA compilation cache to avoid long recompilation times
 _xla_cache_dir = str(Path(__file__).resolve().parent.parent / ".xla_cache")
@@ -351,6 +352,13 @@ def make_policy_params_fn(
 
     def policy_params_fn(num_steps: int, make_policy, params):
         """Called by Brax PPO trainer with make_policy and params."""
+        # Brax calls this once at step 0 before any training has happened.
+        # Evaluating the freshly-initialized (random) policy is not informative,
+        # so skip the pre-training call entirely.
+        if num_steps == 0:
+            print("  [policy_params_fn] skipping initial pre-training evaluation", flush=True)
+            return
+
         print(f"  [policy_params_fn] called at step {num_steps:,}", flush=True)
         eval_data = {}
         video_data = {}
@@ -737,14 +745,22 @@ def train(configs: dict, overrides: dict | None = None):
         num_timesteps=train_cfg["num_timesteps"],
         episode_length=train_cfg["episode_length"],
         num_envs=train_cfg["num_envs"],
+        action_repeat=ppo_cfg.get("action_repeat", 1),
         learning_rate=ppo_cfg["learning_rate"],
         entropy_cost=ppo_cfg["entropy_cost"],
         discounting=ppo_cfg["discounting"],
+        gae_lambda=ppo_cfg.get("gae_lambda", 0.95),
         unroll_length=ppo_cfg["unroll_length"],
         batch_size=ppo_cfg["batch_size"],
         num_minibatches=ppo_cfg["num_minibatches"],
         num_updates_per_batch=ppo_cfg["num_updates_per_batch"],
+        clipping_epsilon=ppo_cfg.get("clipping_epsilon", 0.2),
+        max_grad_norm=ppo_cfg.get("max_grad_norm", 1.0),
+        reward_scaling=ppo_cfg.get("reward_scaling", 1.0),
+        normalize_observations=ppo_cfg.get("normalize_observations", True),
         num_evals=num_evals,
+        num_eval_envs=ppo_cfg.get("num_eval_envs", 128),
+        deterministic_eval=ppo_cfg.get("deterministic_eval", True),
         seed=train_cfg["seed"],
         network_factory=network_factory,
         progress_fn=progress_fn,

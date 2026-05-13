@@ -14,7 +14,7 @@ video:
 
 # Rendering during training (for WandB)
 training_video:
-  enabled: true
+  enabled: false                # Disabled: timing/perf check only
   interval: 5_000_000           # Record every N training steps
   num_frames: 200               # ~4 seconds at 50Hz
   num_episodes: 3               # Record multiple episodes per checkpoint

@@ -1,31 +1,40 @@
 # PPO Training Configuration for Go2 Locomotion
 # ================================================
+# Hyperparameters mirror MuJoCo Playground's Go1JoystickFlatTerrain recipe
+# (arXiv:2502.08844): 8192 envs, small minibatches, 4 PPO epochs/batch,
+# swish MLPs of (512, 256, 128). num_timesteps / num_evals / logging are kept
+# at the current timing-test values.
 
 # Training schedule
-num_timesteps: 200_000_000      # Total environment steps
-num_envs: 4096                  # Parallel environments (increase for TPU)
+num_timesteps: 20_000_000       # Total environment steps (200M for a full run)
+num_envs: 8192                  # Parallel environments
 episode_length: 1000            # Steps per episode (20s at 50Hz)
-num_evals: 20                   # Number of eval/progress checkpoints during training
+num_evals: 1                    # Number of eval/progress checkpoints during training
 seed: 42
 
 # PPO hyperparameters
 ppo:
   learning_rate: 3.0e-4
-  entropy_cost: 0.01
-  discounting: 0.99             # Gamma
+  entropy_cost: 0.01            # matches playground Go1 joystick
+  discounting: 0.97             # Gamma (matches playground Go1 joystick)
   gae_lambda: 0.95
-  unroll_length: 20             # Steps before update
-  batch_size: 2048
-  num_minibatches: 16
-  num_updates_per_batch: 4      # PPO epochs per update
-  clipping_epsilon: 0.2
+  unroll_length: 20             # Steps collected per env before an update
+  batch_size: 256
+  num_minibatches: 32
+  num_updates_per_batch: 4      # PPO epochs per update (matches playground)
+  clipping_epsilon: 0.3         # brax default (playground does not override)
   max_grad_norm: 1.0
+  reward_scaling: 1.0
+  normalize_observations: true
+  action_repeat: 1
+  num_eval_envs: 32
+  deterministic_eval: true
 
 # Network architecture
 network:
-  policy_hidden_layers: [256, 256, 128]
-  value_hidden_layers: [256, 256, 128]
-  activation: "swish"           # swish works well for locomotion
+  policy_hidden_layers: [512, 256, 128]
+  value_hidden_layers: [512, 256, 128]
+  activation: "swish"           # brax default (matches playground)
 
 # Checkpointing
 checkpoint:
@@ -35,7 +44,7 @@ checkpoint:
 
 # Logging
 logging:
-  use_wandb: true
+  use_wandb: false              # Disabled: timing/perf check only
   use_tensorboard: false
   wandb_project: "go2-locomotion"
   wandb_entity: null            # Set to your wandb username/team
